@@ -450,3 +450,33 @@ func TestDecrypt(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDecryptShortCiphertext(t *testing.T) {
+	prv, err := GenerateKey(rand.Reader, DefaultCurve, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, err := pubkeyParams(&prv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eph, err := GenerateKey(rand.Reader, DefaultCurve, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := eph.GenerateShared(&prv.PublicKey, params.KeyLen, params.KeyLen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, Km := deriveKeys(params.Hash(), z, nil, params.KeyLen)
+	Rb := elliptic.Marshal(prv.PublicKey.Curve, eph.PublicKey.X, eph.PublicKey.Y)
+
+	for emLen := 1; emLen < params.BlockSize; emLen++ {
+		em := make([]byte, emLen)
+		d := messageTag(params.Hash, Km, em, nil)
+		ct := append(append(append([]byte(nil), Rb...), em...), d...)
+		if _, err := prv.Decrypt(ct, nil, nil); err != ErrInvalidMessage {
+			t.Fatalf("emLen=%d: expected ErrInvalidMessage, got %v", emLen, err)
+		}
+	}
+}
